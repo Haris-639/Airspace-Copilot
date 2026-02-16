@@ -1,0 +1,535 @@
+{
+  "name": "OpenSky Airspace Data Fetcher",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      },
+      "id": "c1cdad5d-6dbc-41f3-bcce-8d0d86c1573d",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [
+        -688,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://opensky-network.org/api/states/all?lamin=35&lomin=25&lamax=43&lomax=45",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "f1b4c2f4-3d2a-4b4f-b1c9-222222222222",
+      "name": "Fetch Region 1 (Turkey) - BBOX",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -450,
+        -192
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://opensky-network.org/api/states/all?lamin=43&lomin=20&lamax=50&lomax=40",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "f1b4c2f4-3d2a-4b4f-b1c9-444444444444",
+      "name": "Fetch Region 2 (Eastern Europe)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -450,
+        8
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://opensky-network.org/api/states/all?lamin=40&lomin=30&lamax=46&lomax=50",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "d2a7e3b5-5f6c-4f6b-a2a9-555555555555",
+      "name": "Fetch Region 3 (Black Sea)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -450,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "reg1b_id",
+              "name": "region_id",
+              "value": "region1",
+              "type": "string"
+            },
+            {
+              "id": "reg1b_name",
+              "name": "region_name",
+              "value": "Türkiye Region",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "set-22222222-2222-2222-2222-222222222222",
+      "name": "Set Region 1 - BBOX",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -250,
+        -192
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "reg2_id",
+              "name": "region_id",
+              "value": "region2",
+              "type": "string"
+            },
+            {
+              "id": "reg2_name",
+              "name": "region_name",
+              "value": "Eastern Europe",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "set-33333333-3333-3333-3333-333333333333",
+      "name": "Set Region 2",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -250,
+        8
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "reg3_id",
+              "name": "region_id",
+              "value": "region3",
+              "type": "string"
+            },
+            {
+              "id": "reg3_name",
+              "name": "region_name",
+              "value": "Black Sea",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "set-44444444-4444-4444-4444-444444444444",
+      "name": "Set Region 3",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -250,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "append",
+        "options": {}
+      },
+      "id": "merge-99999999-9999-9999-9999-999999999999",
+      "name": "Merge All Regions",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        -50,
+        8
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Process OpenSky API response for multiple region fetches\nconst items = $input.all();\nconst processedRegions = {};\n\n// region metadata: default mapping by input index\nconst regionDefs = [\n  { id: 'region1', name: 'Turkiye Region', bounds: { min_lat: 35.0, max_lat: 43.0, min_lon: 25.0, max_lon: 45.0 } },\n  { id: 'region2', name: 'Eastern Europe', bounds: { min_lat: 43.0, max_lat: 50.0, min_lon: 20.0, max_lon: 40.0 } },\n  { id: 'region3', name: 'Black Sea', bounds: { min_lat: 40.0, max_lat: 46.0, min_lon: 30.0, max_lon: 50.0 } }\n];\n\n// Iterate over all inputs (one per fetch node) and build region snapshots\nitems.forEach((item, idx) => {\n  const payload = (item && item.json) ? item.json : {};\n  // start with positional default\n  let def = regionDefs[idx] ? Object.assign({}, regionDefs[idx]) : { id: 'region' + (idx+1), name: 'Region ' + (idx+1), bounds: {} };\n\n  // prefer explicit region_id / region_name set by Set nodes\n  if (payload.region_id) {\n    const found = regionDefs.find(d => d.id === payload.region_id);\n    if (found) def = Object.assign({}, found);\n    else def.id = payload.region_id;\n    if (payload.region_name) def.name = payload.region_name;\n  } else if (payload.region_name) {\n    def.name = payload.region_name;\n  }\n\n  if (!item || !item.json) return;\n  const states = item.json.states || [];\n  const flights = states.map(s => ({\n    icao24: s[0],\n    callsign: (s[1] || '').trim(),\n    origin_country: s[2],\n    time_position: s[3],\n    last_contact: s[4],\n    longitude: s[5],\n    latitude: s[6],\n    baro_altitude: s[7],\n    on_ground: s[8],\n    velocity_mps: s[9],\n    true_track_deg: s[10],\n    vertical_rate_mps: s[11],\n    geo_altitude: s[13],\n    squawk: s[14],\n    spi: s[15],\n    position_source: s[16]\n  }));\n\n  // Detect anomalies per flight\n  let anomalyCount = 0;\n  flights.forEach(flight => {\n    let score = 0;\n    const reasons = [];\n    const on_ground = flight.on_ground || false;\n    const velocity = flight.velocity_mps || 0;\n    const altitude = flight.baro_altitude || 0;\n    const vertical_rate = flight.vertical_rate_mps || 0;\n\n    if (on_ground && velocity > 50) {\n      score += 0.3;\n      reasons.push('High velocity while on ground');\n    }\n\n    if (altitude > 0 && !on_ground) {\n      if (altitude > 8000 && velocity < 50) {\n        score += 0.4;\n        reasons.push('Low speed at high altitude');\n      }\n      if (altitude > 13000) {\n        score += 0.2;\n        reasons.push('Very high altitude');\n      }\n    }\n\n    if (Math.abs(vertical_rate) > 10) {\n      score += 0.3;\n      reasons.push('Rapid vertical rate');\n    }\n\n    flight.anomaly_score = Math.min(score, 1.0);\n    flight.anomaly_reasons = reasons;\n    if (score > 0.3) anomalyCount++;\n  });\n\n  processedRegions[def.id] = {\n    name: def.name,\n    bounds: def.bounds,\n    flights: flights,\n    flight_count: flights.length,\n    anomaly_count: anomalyCount,\n    last_updated: Math.floor(Date.now() / 1000)\n  };\n});\n\n// Build snapshot and alerts\nconst snapshot = { regions: processedRegions, last_updated: Math.floor(Date.now() / 1000), status: 'updated', fetch_timestamp: new Date().toISOString() };\nconst alerts = [];\nObject.entries(processedRegions).forEach(([regionId, regionData]) => {\n  regionData.flights.forEach(flight => {\n    if (flight.anomaly_score > 0.3) {\n      alerts.push({\n        alert_id: regionId + '_' + flight.icao24 + '_' + Date.now(),\n        icao24: flight.icao24,\n        callsign: flight.callsign || 'Unknown',\n        alert_type: 'flight_anomaly',\n        severity: flight.anomaly_score > 0.6 ? 'high' : 'medium',\n        description: flight.anomaly_reasons.join('; '),\n        timestamp: Math.floor(Date.now() / 1000),\n        latitude: flight.latitude,\n        longitude: flight.longitude,\n        anomaly_score: flight.anomaly_score\n      });\n    }\n  });\n});\n\nreturn [ { json: snapshot }, { json: { alerts: alerts, timestamp: Math.floor(Date.now() / 1000) } } ];"
+      },
+      "id": "c6e72d70-4dd8-4237-9299-63ce850d4486",
+      "name": "Process Flight Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -32,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "path": "latest-snapshot",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "c65e2774-2e1b-4591-b7e3-bea6a4486b1e",
+      "name": "Webhook - Get Latest Snapshot",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        -656,
+        352
+      ],
+      "webhookId": "latest-snapshot"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Return the snapshot as JSON response\nconst fileContent = $input.first().binary.data;\nconst snapshot = JSON.parse(fileContent.toString());\n\nreturn { json: snapshot };"
+      },
+      "id": "b7d5865c-71f0-4ddf-821f-b20752b4ff8d",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -144,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.states !== undefined || ($json.body && $json.body.states !== undefined) || $json.time !== undefined }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "bd2118ad-483a-4cac-93c2-00de0116b9fd",
+      "name": "Check API Success",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -288,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "/home/node/.n8n/data/latest_snapshot.json",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        400,
+        -176
+      ],
+      "id": "1d165424-bf2c-47ec-9a90-e3967f0ec90b",
+      "name": "Write Snapshot File"
+    },
+    {
+      "parameters": {
+        "fileSelector": "/home/node/.n8n/data/latest_snapshot.json",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        -400,
+        352
+      ],
+      "id": "172eef69-2ef9-4ed9-bd5c-3c2b9435655a",
+      "name": "Read Snapshot File"
+    },
+    {
+      "parameters": {
+        "fileSelector": "/home/node/.n8n/data/latest_snapshot.json",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        160
+      ],
+      "id": "e976b969-9c4c-4e50-9fd8-a1c1de190531",
+      "name": "Use Fallback Data"
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        368,
+        48
+      ],
+      "id": "124ca9fa-b3ca-490d-ae23-9cdc0fc4a74e",
+      "name": "Convert Alerts"
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "/home/node/.n8n/data/alerts.json",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        544,
+        48
+      ],
+      "id": "5ad831f7-3da7-41c1-b278-d2a7dd391f12",
+      "name": "Write Alerts File"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a5e130cb-804c-4455-9433-b0dbe5663258",
+              "name": "alerts",
+              "value": "={{ $json.alerts }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        160,
+        48
+      ],
+      "id": "6065ca94-ab3a-46c2-860f-515113609b6e",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        176,
+        -176
+      ],
+      "id": "38a6e59f-9685-49c0-aefd-285075c51b94",
+      "name": "Convert Snapshots"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch Region 1 (Turkey) - BBOX",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch Region 2 (Eastern Europe)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch Region 3 (Black Sea)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Region 1 (Turkey) - BBOX": {
+      "main": [
+        [
+          {
+            "node": "Set Region 1 - BBOX",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Region 2 (Eastern Europe)": {
+      "main": [
+        [
+          {
+            "node": "Set Region 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Region 3 (Black Sea)": {
+      "main": [
+        [
+          {
+            "node": "Set Region 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Region 1 - BBOX": {
+      "main": [
+        [
+          {
+            "node": "Merge All Regions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Region 2": {
+      "main": [
+        [
+          {
+            "node": "Merge All Regions",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Set Region 3": {
+      "main": [
+        [
+          {
+            "node": "Merge All Regions",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Merge All Regions": {
+      "main": [
+        [
+          {
+            "node": "Process Flight Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Flight Data": {
+      "main": [
+        [
+          {
+            "node": "Convert Snapshots",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert Alerts": {
+      "main": [
+        [
+          {
+            "node": "Write Alerts File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Alerts File": {
+      "main": [
+        []
+      ]
+    },
+    "Convert Snapshots": {
+      "main": [
+        [
+          {
+            "node": "Write Snapshot File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Convert Alerts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook - Get Latest Snapshot": {
+      "main": [
+        [
+          {
+            "node": "Read Snapshot File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Snapshot File": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "ab65597b-01e3-4a16-b650-17a8e960996f",
+  "meta": {
+    "instanceId": "3a2df770d8b90a12b7cbd4c5809e706f14d5d2ff6c6ce2cba64328c32ae382f3"
+  },
+  "id": "TDah68Xi2v2xd1Ic",
+  "tags": []
+}

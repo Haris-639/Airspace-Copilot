@@ -1,0 +1,30 @@
+# Core dependencies
+fastapi
+uvicorn[standard]
+pydantic
+requests
+
+# Agentic AI frameworks
+crewai
+langchain
+langchain-groq
+langchain-core
+
+# LLM providers
+groq
+
+# Optional
+langgraph
+
+# Data processing
+python-dotenv
+pandas
+
+# Utilities
+python-multipart
+aiofiles
+
+# Testing
+pytest
+pytest-asyncio
+httpx

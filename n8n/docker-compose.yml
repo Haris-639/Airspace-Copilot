@@ -1,0 +1,20 @@
+version: "3.8"
+
+services:
+  n8n:
+    image: n8nio/n8n
+    user: root
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./data:/home/node/.n8n/data
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - PUID=1000
+      - PGID=1000
+
+volumes:
+  n8n_data:
